@@ -1,0 +1,253 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id                     Int              @id @default(autoincrement())
+  name                   String
+  email                  String           @unique
+  phone                  String?          @unique
+  passwordHash           String
+  role                   UserRole         @default(CUSTOMER)
+  status                 UserStatus       @default(ACTIVE)
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
+  agentProfile           AgentProfile?
+  customerProfile        CustomerProfile?
+  assignments            JobAssignment[]
+  notifications          Notification[]
+  repairRequests         RepairRequest[]  @relation("CustomerRequests")
+  reviewsGiven           Review[]         @relation("ReviewsGiven")
+  reviewsReceived        Review[]         @relation("ReviewsReceived")
+  workerFeedbackReceived WorkerFeedback[] @relation("WorkerFeedbackReceived")
+  workerFeedbackGiven    WorkerFeedback[] @relation("WorkerFeedbackGiven")
+  workerProfile          WorkerProfile?
+}
+
+model CustomerProfile {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @unique
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  addresses Address[]
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model WorkerProfile {
+  id           Int                @id @default(autoincrement())
+  userId       Int                @unique
+  experience   Int                @default(0)
+  rating       Float              @default(0)
+  availability WorkerAvailability @default(OFFLINE)
+  latitude     Float?
+  longitude    Float?
+  bio          String?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  services     WorkerService[]
+}
+
+model AgentProfile {
+  id                 Int             @id @default(autoincrement())
+  userId             Int             @unique
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  user               User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  classifiedRequests RepairRequest[] @relation("ClassifiedBy")
+}
+
+model ServiceCategory {
+  id             Int             @id @default(autoincrement())
+  name           String          @unique
+  description    String?
+  basePrice      Float           @default(0)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  repairRequests RepairRequest[]
+  workers        WorkerService[]
+}
+
+model WorkerService {
+  id         Int             @id @default(autoincrement())
+  workerId   Int
+  categoryId Int
+  category   ServiceCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  worker     WorkerProfile   @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@unique([workerId, categoryId])
+}
+
+model Address {
+  id             Int             @id @default(autoincrement())
+  customerId     Int
+  label          String?
+  addressLine    String
+  city           String
+  state          String
+  postalCode     String
+  latitude       Float?
+  longitude      Float?
+  createdAt      DateTime        @default(now())
+  customer       CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  repairRequests RepairRequest[]
+}
+
+model RepairRequest {
+  id             Int                @id @default(autoincrement())
+  customerId     Int
+  categoryId     Int?
+  classifiedById Int?
+  addressId      Int
+  title          String
+  description    String
+  status         RequestStatus      @default(PENDING)
+  estimatedPrice Float?
+  finalPrice     Float?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  assignments    JobAssignment[]
+  statusHistory  JobStatusHistory[]
+  payment        Payment?
+  address        Address            @relation(fields: [addressId], references: [id])
+  category       ServiceCategory?   @relation(fields: [categoryId], references: [id])
+  classifiedBy   AgentProfile?      @relation("ClassifiedBy", fields: [classifiedById], references: [id])
+  customer       User               @relation("CustomerRequests", fields: [customerId], references: [id])
+  media          RequestMedia[]
+  review         Review?
+  workerFeedback WorkerFeedback?
+}
+
+model RequestMedia {
+  id        Int           @id @default(autoincrement())
+  requestId Int
+  type      MediaType
+  url       String
+  publicId  String?
+  createdAt DateTime      @default(now())
+  request   RepairRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+}
+
+model JobAssignment {
+  id          Int              @id @default(autoincrement())
+  requestId   Int
+  workerId    Int
+  status      AssignmentStatus @default(PENDING)
+  assignedAt  DateTime         @default(now())
+  acceptedAt  DateTime?
+  completedAt DateTime?
+  request     RepairRequest    @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  worker      User             @relation(fields: [workerId], references: [id])
+
+  @@unique([requestId, workerId])
+}
+
+model JobStatusHistory {
+  id        Int           @id @default(autoincrement())
+  requestId Int
+  status    RequestStatus
+  note      String?
+  createdAt DateTime      @default(now())
+  request   RepairRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+}
+
+model Payment {
+  id                Int           @id @default(autoincrement())
+  requestId         Int           @unique
+  amount            Float
+  status            PaymentStatus @default(PENDING)
+  razorpayOrderId   String?       @unique
+  razorpayPaymentId String?       @unique
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  request           RepairRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+}
+
+model Review {
+  id         Int           @id @default(autoincrement())
+  requestId  Int           @unique
+  customerId Int
+  workerId   Int
+  rating     Int
+  comment    String?
+  createdAt  DateTime      @default(now())
+  customer   User          @relation("ReviewsGiven", fields: [customerId], references: [id])
+  request    RepairRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  worker     User          @relation("ReviewsReceived", fields: [workerId], references: [id])
+}
+
+model WorkerFeedback {
+  id         Int           @id @default(autoincrement())
+  requestId  Int           @unique
+  workerId   Int
+  customerId Int
+  rating     Int
+  comment    String?
+  createdAt  DateTime      @default(now())
+  customer   User          @relation("WorkerFeedbackReceived", fields: [customerId], references: [id])
+  request    RepairRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  worker     User          @relation("WorkerFeedbackGiven", fields: [workerId], references: [id])
+}
+
+model Notification {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum UserRole {
+  CUSTOMER
+  WORKER
+  AGENT
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum WorkerAvailability {
+  AVAILABLE
+  BUSY
+  OFFLINE
+}
+
+enum RequestStatus {
+  PENDING
+  CLASSIFIED
+  ASSIGNED
+  ACCEPTED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum AssignmentStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  COMPLETED
+}
+
+enum MediaType {
+  IMAGE
+  VIDEO
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
